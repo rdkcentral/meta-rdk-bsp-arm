@@ -1,0 +1,43 @@
+From a5e0916412bd6bd19167d42553563bf2a95b5f8d Mon Sep 17 00:00:00 2001
+From: Mathew McBride <matt@traverse.com.au>
+Date: Sun, 29 Nov 2026 23:13:03 +0000
+Subject: [PATCH] tokenchain: Fix maybe-uninitialized warning in token chain
+ matching
+
+Check for a missing alias or a mismatch directly instead of carrying the
+comparison result through rc. This avoids the -Wmaybe-uninitialized
+warning treated as an error by the Yocto build.
+
+The compile error can be triggered as a result of building
+with DEBUG_BUILD=1:
+
+rbus_tokenchain.c:318:19: error: 'rc' may be used uninitialized in this function
+[-Werror=maybe-uninitialized]
+
+Co-authored-by: Github Copilot <copilot@github.com>
+---
+ src/rbus/rbus_tokenchain.c | 11 +----------
+ 1 file changed, 1 insertion(+), 10 deletions(-)
+
+diff --git a/src/rbus/rbus_tokenchain.c b/src/rbus/rbus_tokenchain.c
+index f86639d..25a7f67 100644
+--- a/src/rbus/rbus_tokenchain.c
++++ b/src/rbus/rbus_tokenchain.c
+@@ -306,16 +306,7 @@ bool TokenChain_match(TokenChain* chain, elementNode* instNode)
+             }
+             else if(token->type == TokenAlias)
+             {
+-                if(inst->alias)
+-                {
+-                    rc = strcmp(inst->alias, token->text);
+-
+-#                   if DEBUG_TOKEN
+-                    RBUSLOG_INFO("%s DEBUG: aliases %s and %s %s", __FUNCTION__, inst->alias, token->text, rc==0 ? "match" : "don't match");
+-#                   endif
+-                }
+-
+-                if(rc != 0)
++                if(!inst->alias || strcmp(inst->alias, token->text) != 0)
+                 {
+                     return false;
+                 }
