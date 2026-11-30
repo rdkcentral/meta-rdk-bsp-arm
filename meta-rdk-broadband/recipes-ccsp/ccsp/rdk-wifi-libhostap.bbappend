@@ -15,3 +15,6 @@ SRC_URI:remove = "file://${HOSTAPD_PV}/pmf_sta_reassoc_2_11.patch"
 SRC_URI:remove = "file://${HOSTAPD_PV}/prune_assoc_deauth_2_11.patch"
 SRC_URI:remove = "file://${HOSTAPD_PV}/rx_leave_no_drv_remove_2_11.patch"
 
+# 2026-12-01 remove patches introduced by XB10-3219
+SRC_URI:remove = "file://${HOSTAPD_PV}/ap_mld_never_keep_per_link_wpa_sm_2_11.patch"
+SRC_URI:remove = "file://${HOSTAPD_PV}/fix-crash-on-client-connection-attempts-during-mlo-reconf.patch"
