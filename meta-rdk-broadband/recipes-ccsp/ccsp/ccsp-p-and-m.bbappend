@@ -9,6 +9,7 @@ SRC_URI:append = " \
         file://0004-Remove-_PLATFORM_TURRIS_-flags.patch \
         file://0005-Add-_PLATFORM_GENERICARM_-for-generic-Arm-reference-.patch \
         file://0006-TR-181-use-TR-181-path-for-Route6_GetIfNames.patch \
+        file://0007-InterfaceStack-avoid-self-calls-and-bogus-counts.patch \
 "
 
 DEPENDS:append = " utopia curl "
