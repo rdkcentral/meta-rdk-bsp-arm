@@ -22,9 +22,14 @@ set -e
 if [ -f "/sys/firmware/devicetree/base/compatible" ]; then
     MACHINE_NAME=$(strings /sys/firmware/devicetree/base/compatible | head -n 1 | sed "s/,/_/g")
 else
-    DMI_VENDOR_ID=$(cat "/sys/class/dmi/id/board_vendor")
-    DMI_BOARD_NAME=$(cat "/sys/class/dmi/id/board_name")
-    MACHINE_NAME="${DMI_VENDOR_ID}_${DMI_BOARD_NAME}"
+	DMI_VENDOR_ID=$(cat "/sys/class/dmi/id/board_vendor" 2>/dev/null) || DMI_VENDOR_ID=""
+	DMI_BOARD_NAME=$(cat "/sys/class/dmi/id/board_name" 2>/dev/null) || DMI_BOARD_NAME=""
+
+	if [ -n "${DMI_VENDOR_ID}" ] && [ -n "${DMI_BOARD_NAME}" ]; then
+		MACHINE_NAME="${DMI_VENDOR_ID}_${DMI_BOARD_NAME}"
+	else
+		MACHINE_NAME=""
+	fi
 fi
 
 MACHINE_CONFIG_FILE="/usr/ccsp/machine_configs/${MACHINE_NAME}.xml"
