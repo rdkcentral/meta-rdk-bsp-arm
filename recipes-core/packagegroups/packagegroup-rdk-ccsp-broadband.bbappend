@@ -13,6 +13,9 @@ RDEPENDS_packagegroup-rdk-ccsp-broadband:remove = "ccsp-adv-security"
 RDEPENDS_packagegroup-rdk-ccsp-broadband:remove = "ccsp-webui-jst"
 RDEPENDS_packagegroup-rdk-ccsp-broadband:remove = "ccsp-webui-php"
 
+# Disabled 2026-12-09, pending review of build and runtime issues
+RDEPENDS_packagegroup-rdk-ccsp-broadband:remove = "crashupload"
+
 RDEPENDS_packagegroup-rdk-ccsp-broadband:remove = "\
     ${@bb.utils.contains('DISTRO_FEATURES', 'RDM', '', ' rdm-agent', d)} \
     ${@bb.utils.contains('DISTRO_FEATURES', 'webpa', '', ' parodus', d)} \
