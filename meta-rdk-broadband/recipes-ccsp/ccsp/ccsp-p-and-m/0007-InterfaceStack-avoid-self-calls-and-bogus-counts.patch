@@ -1,0 +1,212 @@
+From f5e6b089453b58a036ae9344dad36a30982a5acb Mon Sep 17 00:00:00 2001
+From: Mathew McBride <matt@traverse.com.au>
+Date: Mon, 30 Nov 2026 04:09:56 +0000
+Subject: [PATCH] InterfaceStack: avoid self-calls and bogus counts when
+ building the table
+
+This issue was causing dmcli calls to CcspPandM owned components to
+stall after usp-pa was started. The issue was traced back to
+"Device.InterfaceStack." being unresponsive. The root cause is inside
+CcspPandM which was issuing synchronous calls to itself.
+
+Link: https://github.com/rdkcentral/meta-rdk-bsp-arm/issues/236
+
+/start claude diagnosis
+CosaIFStackCreateAll() runs from InterfaceStack_Synchronize(), i.e. inside
+P&M's message bus callback thread, and performs a number of synchronous
+bus requests while it walks the lower layer tables.
+
+With FEATURE_RDKB_WAN_MANAGER and FEATURE_RDKB_CONFIGURABLE_WAN_INTERFACE,
+CosaGetParamValueString()/CosaGetParamValueBool() forward any Device.PPP.,
+Device.X_RDK_Ethernet., Device.PTM., Device.DSL. and
+Device.Ethernet.X_RDK_Interface. lookup to RdkBus_GetParamValueFromAnyComp().
+Unlike COSAGetParamValueByPathName(), that function does not check whether
+the discovered owner is P&M itself (P&M still registers
+Device.PPP.Interface.{i} in this build). A request from P&M to itself can
+only be serviced after the waiting call times out
+(CcspBaseIf_timeout_getval_seconds = 120s), and every other request to P&M
+(dmcli, obuspa, ...) times out in the meantime.
+
+- RdkBus_GetParamValueFromAnyComp(): return ANSC_STATUS_DISCARD if the
+  owner is this component; CosaGetParamValueString()/Bool() then fall
+  back to the local data model.
+- CosaIFStackGetParamValueULong(): COSAGetParamValueByPathName() returns
+  success even when discovery/get failed, leaving the buffer untouched.
+  Don't atoi() an uninitialised buffer, and avoid int->ULONG sign
+  extension which could yield a near-infinite loop count.
+- CosaIFStackGetParamValueString(): clear the buffer and treat an empty
+  result as failure so stale values are not reused.
+- CosaIFStackCreateAll(): skip tables with an implausible entry count.
+
+/end claude
+
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../middle_layer_src/cosa_apis_busutil.c      | 52 +++++++++++++++----
+ .../cosa_interfacestack_internal.c            | 36 +++++++++++--
+ 2 files changed, 76 insertions(+), 12 deletions(-)
+
+diff --git a/source/TR-181/middle_layer_src/cosa_apis_busutil.c b/source/TR-181/middle_layer_src/cosa_apis_busutil.c
+index 3ac3641..e0b0776 100644
+--- a/source/TR-181/middle_layer_src/cosa_apis_busutil.c
++++ b/source/TR-181/middle_layer_src/cosa_apis_busutil.c
+@@ -230,14 +230,25 @@ CosaGetParamValueString
+         strstr(pParamName, PTM_INTERFACE_OBJECT) || strstr(pParamName, DSL_INTERFACE_OBJECT) ||
+         strstr(pParamName,X_RDK_ETHERNET_INTERFACE_OBJECT))
+     {
+-        if (ANSC_STATUS_FAILURE == RdkBus_GetParamValueFromAnyComp(pParamName, acTmpReturnValue))
++        ANSC_STATUS ret = RdkBus_GetParamValueFromAnyComp(pParamName, acTmpReturnValue);
++        if (ANSC_STATUS_FAILURE == ret)
+         {
+             CcspTraceError(("[%s][%d]Failed to get param value\n", __FUNCTION__, __LINE__));
+             return -1;
+         }
+-        strncpy(pBuffer, acTmpReturnValue, strlen(acTmpReturnValue)+1);
+-        *pulSize = strlen(acTmpReturnValue) + 1;
+-        return 0;
++        if (ANSC_STATUS_DISCARD != ret)
++        {
++            size_t len = strlen(acTmpReturnValue);
++            if (len >= *pulSize)
++            {
++                *pulSize = len + 1;
++                return 1;
++            }
++            memcpy(pBuffer, acTmpReturnValue, len + 1);
++            *pulSize = len + 1;
++            return 0;
++        }
++        /* ANSC_STATUS_DISCARD: parameter is owned by P&M, use the local lookup below */
+     }
+ #endif
+ #endif
+@@ -297,15 +308,20 @@ CosaGetParamValueBool
+         strstr(pParamName, PTM_INTERFACE_OBJECT) || strstr(pParamName, DSL_INTERFACE_OBJECT) || 
+         strstr(pParamName,X_RDK_ETHERNET_INTERFACE_OBJECT))
+     {
+-        if (ANSC_STATUS_FAILURE == RdkBus_GetParamValueFromAnyComp(pParamName, acTmpReturnValue))
++        ANSC_STATUS ret = RdkBus_GetParamValueFromAnyComp(pParamName, acTmpReturnValue);
++        if (ANSC_STATUS_FAILURE == ret)
+         {
+             CcspTraceError(("[%s][%d]Failed to get param value\n", __FUNCTION__, __LINE__));
+             return FALSE;
+         }
+-        if (!(strcmp(acTmpReturnValue, "true")))
+-            return TRUE;
+-        else
+-            return FALSE;
++        if (ANSC_STATUS_DISCARD != ret)
++        {
++            if (!(strcmp(acTmpReturnValue, "true")))
++                return TRUE;
++            else
++                return FALSE;
++        }
++        /* ANSC_STATUS_DISCARD: parameter is owned by P&M, use the local lookup below */
+     }
+ #endif
+ #endif
+@@ -642,6 +658,24 @@ ANSC_STATUS RdkBus_GetParamValueFromAnyComp( char * pQuery, char *pValue)
+         return ANSC_STATUS_FAILURE;
+     }
+ 
++    /* Never issue a synchronous bus request to ourselves. This code is
++       usually executing inside P&M's (single) message bus callback thread,
++       so the request would only be serviced after this call times out
++       (CcspBaseIf_timeout_getval_seconds, 120s by default), stalling every
++       other request sent to P&M in the meantime. Let the caller fall back
++       to the local data model instead. */
++    {
++        CCSP_MESSAGE_BUS_INFO *bus_info = (CCSP_MESSAGE_BUS_INFO *)bus_handle;
++        if ((bus_info != NULL) && (ppComponents[0]->componentName != NULL) &&
++            (strcmp(ppComponents[0]->componentName, bus_info->component_id) == 0))
++        {
++            CcspTraceWarning (("%s %d: %s is owned by this component, not querying over the bus\n",
++                        __FUNCTION__, __LINE__, pQuery));
++            free_componentStruct_t(bus_handle, size, ppComponents);
++            return ANSC_STATUS_DISCARD;
++        }
++    }
++
+     // query the data model from the component
+     CcspTraceInfo (("%s %d: quering dm:%s from component:%s of dbuspath:%s\n",
+                 __FUNCTION__, __LINE__, pQuery, ppComponents[0]->componentName, ppComponents[0]->dbusPath));
+diff --git a/source/TR-181/middle_layer_src/cosa_interfacestack_internal.c b/source/TR-181/middle_layer_src/cosa_interfacestack_internal.c
+index c836481..db3c748 100644
+--- a/source/TR-181/middle_layer_src/cosa_interfacestack_internal.c
++++ b/source/TR-181/middle_layer_src/cosa_interfacestack_internal.c
+@@ -74,6 +74,8 @@
+ #include "safec_lib_common.h"
+ 
+ #define TABLE_SIZE 256
++/* Sanity limit for the number of rows read from any lower layer table */
++#define IFSTACK_MAX_ENTRIES_PER_TABLE 1024
+ 
+ static int CosaIFStackGetParamValueString(char *pParamName, char *pParamValue, ULONG *pValueSize);
+ static ULONG CosaIFStackGetParamValueULong(char *pParamName);
+@@ -407,9 +409,22 @@ static int CosaIFStackGetParamValueString(char *pParamName, char *pParamValue, U
+        COSAGetParamValueByPathName API to read its values */
+     if ( _ansc_strstr(pParamName, ".WiFi.") != NULL )
+     {
++        /* COSAGetParamValueByPathName() returns ANSC_STATUS_SUCCESS even when
++           discovery or the remote get failed, without touching the output
++           buffer. Clear the buffer first so that a stale value from a
++           previous lookup is not mistaken for this parameter's value. */
++        if ( (pParamValue == NULL) || (pValueSize == NULL) || (*pValueSize == 0) )
++        {
++            return -1;
++        }
++        pParamValue[0] = '\0';
+         varStruct.parameterName = pParamName;
+         varStruct.parameterValue = pParamValue;
+         returnValue = COSAGetParamValueByPathName(g_MessageBusHandle, &varStruct, pValueSize);
++        if ( (returnValue == 0) && (pParamValue[0] == '\0') )
++        {
++            returnValue = -1;
++        }
+     }
+     else
+     {
+@@ -446,9 +461,9 @@ static int CosaIFStackGetParamValueString(char *pParamName, char *pParamValue, U
+ static ULONG CosaIFStackGetParamValueULong(char *pParamName)
+ {
+     int                   returnValue = 0;
+-    char                  paramValue[32];
++    char                  paramValue[32] = {0};
+     ULONG                 paramSize;
+-    ULONG                 paramValueULong;
++    ULONG                 paramValueULong = 0;
+     parameterValStruct_t  varStruct;
+ 
+     /* Check if object is managed by an external component... if so we must use
+@@ -459,7 +474,15 @@ static ULONG CosaIFStackGetParamValueULong(char *pParamName)
+         varStruct.parameterValue = paramValue;
+         paramSize = sizeof(paramValue);
+         returnValue = COSAGetParamValueByPathName(g_MessageBusHandle, &varStruct, &paramSize);
+-        paramValueULong = returnValue == 0 ? atoi(paramValue) : 0;
++        /* COSAGetParamValueByPathName() reports success even if the lookup
++           failed, so only trust the value if something numeric was written.
++           (Previously atoi() was run on an uninitialised stack buffer and its
++           int result sign-extended into ULONG, which could produce an
++           effectively unbounded loop count in CosaIFStackCreateAll().) */
++        if ( (returnValue == 0) && (paramValue[0] >= '0') && (paramValue[0] <= '9') )
++        {
++            paramValueULong = strtoul(paramValue, NULL, 10);
++        }
+     }
+     else
+     {
+@@ -636,6 +659,13 @@ CosaIFStackCreateAll
+                  
+                 ulNumOfEntry =  CosaIFStackGetParamValueULong(ucTableParam);  
+             }
++
++            if ( ulNumOfEntry > IFSTACK_MAX_ENTRIES_PER_TABLE )
++            {
++                CcspTraceError(("%s: implausible entry count %lu for '%s', skipping\n",
++                                __FUNCTION__, ulNumOfEntry, pAllTable[i]));
++                continue;
++            }
+                        
+             for ( k = 0 ; k < ulNumOfEntry; k++ )
+             {
