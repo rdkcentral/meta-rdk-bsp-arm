@@ -1,0 +1,235 @@
+From 6614459e49b2520c92173ed28628b627d9280033 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Fri, 25 Oct 2024 00:00:00 +0000
+Subject: [PATCH] radius_failover_2_11
+
+Original patch file: radius_failover_2_11.patch
+First added in meta-rdk-broadband 7c4e044 (2024-10-25) by sjs889: RDKB-57607: Hotspot Radius Server Failover Support
+
+Original header:
+From: Srijeyarankesh_JS@comcast.com
+Date: Nov 24, 2024 6:35 PM
+Source: Comcast
+
+diff --git a/source/hostap-2.11/src/ap/ap_drv_ops.c b/source/hostap-2.11/src/ap/ap_drv_ops.c
+index 22ed865..01853e9 100644
+--- a/source/hostap-2.11/src/ap/ap_drv_ops.c
++++ b/source/hostap-2.11/src/ap/ap_drv_ops.c
+@@ -903,6 +903,15 @@ int hostapd_drv_radius_eap_failure(struct hostapd_data *hapd,
+        return hapd->driver->radius_eap_failure(hapd->drv_priv, failure_reason);
+ }
+ 
++int hostapd_drv_radius_fallback_failover(void *ctx, int radius_switch_reason)
++{
++	   struct hostapd_data *hapd = (struct hostapd_data*)ctx;
++
++	   if (!hapd->driver || !hapd->driver->radius_fallback_failover || !hapd->drv_priv)
++               return 0;
++       return hapd->driver->radius_fallback_failover(hapd->drv_priv, radius_switch_reason);
++}
++
+ int hostapd_drv_sta_notify_deauth(struct hostapd_data *hapd,
+ 			   const u8 *addr, int reason)
+ {
+diff --git a/source/hostap-2.11/src/ap/ap_drv_ops.h b/source/hostap-2.11/src/ap/ap_drv_ops.h
+index ece896b..9bf9bd1 100644
+--- a/source/hostap-2.11/src/ap/ap_drv_ops.h
++++ b/source/hostap-2.11/src/ap/ap_drv_ops.h
+@@ -112,6 +112,7 @@ int hostapd_drv_send_mlme(struct hostapd_data *hapd,
+ int hostapd_drv_sta_deauth(struct hostapd_data *hapd,
+ 			   const u8 *addr, int reason);
+ int hostapd_drv_radius_eap_failure(struct hostapd_data *hapd, int failure_reason);
++int hostapd_drv_radius_fallback_failover(void *ctx, int radius_switch_reason);
+ int hostapd_drv_sta_notify_deauth(struct hostapd_data *hapd,
+ 			   const u8 *addr, int reason);
+ int hostapd_drv_sta_disassoc(struct hostapd_data *hapd,
+diff --git a/source/hostap-2.11/src/drivers/driver.h b/source/hostap-2.11/src/drivers/driver.h
+index 8daa5b0..3313fc4 100644
+--- a/source/hostap-2.11/src/drivers/driver.h
++++ b/source/hostap-2.11/src/drivers/driver.h
+@@ -5274,6 +5274,7 @@ struct wpa_driver_ops {
+ 			      bool multicast);
+ #endif /* CONFIG_TESTING_OPTIONS */
+ 	int (*radius_eap_failure)(void *priv, int failure_reason);
++	int (*radius_fallback_failover)(void *priv, int radius_switch_reason);
+ };
+ 
+ /**
+diff --git a/source/hostap-2.11/src/radius/radius_client.c b/source/hostap-2.11/src/radius/radius_client.c
+index 2a7f361..fbf61fd 100644
+--- a/source/hostap-2.11/src/radius/radius_client.c
++++ b/source/hostap-2.11/src/radius/radius_client.c
+@@ -21,7 +21,7 @@
+ /**
+  * RADIUS_CLIENT_FIRST_WAIT - RADIUS client timeout for first retry in seconds
+  */
+-#define RADIUS_CLIENT_FIRST_WAIT 3
++#define RADIUS_CLIENT_FIRST_WAIT 2
+ 
+ /**
+  * RADIUS_CLIENT_MAX_WAIT - RADIUS client maximum retry timeout in seconds
+@@ -34,7 +34,7 @@
+  * Maximum number of server failovers before the entry is removed from
+  * retransmit list.
+  */
+-#define RADIUS_CLIENT_MAX_FAILOVER 3
++#define RADIUS_CLIENT_MAX_FAILOVER 2
+ 
+ /**
+  * RADIUS_CLIENT_MAX_ENTRIES - RADIUS client maximum pending messages
+@@ -50,8 +50,11 @@
+  * The number of failed retry attempts after which the RADIUS server will be
+  * changed (if one of more backup servers are configured).
+  */
+-#define RADIUS_CLIENT_NUM_FAILOVER 4
++#define RADIUS_CLIENT_NUM_FAILOVER 2
+ 
++#define RADIUS_INIT 0
++#define RADIUS_FAILOVER 1
++#define RADIUS_FALLBACK 2
+ 
+ /**
+  * struct radius_rx_handler - RADIUS client RX handler
+@@ -262,6 +265,7 @@ static int radius_client_init_acct(struct radius_client_data *radius);
+ static int radius_client_init_auth(struct radius_client_data *radius);
+ static void radius_client_auth_failover(struct radius_client_data *radius);
+ static void radius_client_acct_failover(struct radius_client_data *radius);
++static void radius_handle_fallback(struct radius_client_data *radius);
+ 
+ 
+ static void radius_client_msg_free(struct radius_msg_list *req)
+@@ -537,7 +541,6 @@ not_ready:
+ #endif /* CONFIG_RADIUS_TLS */
+ 
+ 	entry->next_try = now + entry->next_wait;
+-	entry->next_wait *= 2;
+ 	if (entry->next_wait > RADIUS_CLIENT_MAX_WAIT)
+ 		entry->next_wait = RADIUS_CLIENT_MAX_WAIT;
+ 
+@@ -656,6 +659,15 @@ static void radius_client_auth_failover(struct radius_client_data *radius)
+ 		next = conf->auth_servers;
+ 	conf->auth_server = next;
+ 	radius_change_server(radius, next, old, 1);
++	if (conf->auth_server == conf->auth_servers)
++	{
++		conf->fallback_already_done = false;
++		hostapd_drv_radius_fallback_failover(radius->ctx, RADIUS_FALLBACK);
++	}
++	else
++	{
++		hostapd_drv_radius_fallback_failover(radius->ctx, RADIUS_FAILOVER);
++	}
+ }
+ 
+ 
+@@ -749,7 +761,7 @@ static void radius_client_list_add(struct radius_client_data *radius,
+ 	entry->next_try = entry->first_try + RADIUS_CLIENT_FIRST_WAIT;
+ 	entry->attempts = 1;
+ 	entry->accu_attempts = 1;
+-	entry->next_wait = RADIUS_CLIENT_FIRST_WAIT * 2;
++	entry->next_wait = RADIUS_CLIENT_FIRST_WAIT;
+ 	if (entry->next_wait > RADIUS_CLIENT_MAX_WAIT)
+ 		entry->next_wait = RADIUS_CLIENT_MAX_WAIT;
+ 	entry->next = radius->msgs;
+@@ -1211,12 +1223,27 @@ static void radius_client_receive(int sock, void *eloop_ctx, void *sock_ctx)
+ 
+ 	switch (hdr->code) {
+ 	case RADIUS_CODE_ACCESS_ACCEPT:
++	    if((conf->auth_server != conf->auth_servers) && !conf->fallback_already_done)
++		{
++			conf->fallback_already_done = true;
++			radius_handle_fallback(radius);
++		}
+ 		rconf->access_accepts++;
+ 		break;
+ 	case RADIUS_CODE_ACCESS_REJECT:
++	    if((conf->auth_server != conf->auth_servers) && !conf->fallback_already_done)
++		{
++			conf->fallback_already_done = true;
++			radius_handle_fallback(radius);
++		}
+ 		rconf->access_rejects++;
+ 		break;
+ 	case RADIUS_CODE_ACCESS_CHALLENGE:
++	    if((conf->auth_server != conf->auth_servers) && !conf->fallback_already_done)
++		{
++			conf->fallback_already_done = true;
++			radius_handle_fallback(radius);
++		}
+ 		rconf->access_challenges++;
+ 		break;
+ 	case RADIUS_CODE_ACCOUNTING_RESPONSE:
+@@ -1584,7 +1611,7 @@ radius_change_server(struct radius_client_data *radius,
+ 			continue;
+ 		entry->next_try = entry->first_try + RADIUS_CLIENT_FIRST_WAIT;
+ 		entry->attempts = 0;
+-		entry->next_wait = RADIUS_CLIENT_FIRST_WAIT * 2;
++		entry->next_wait = RADIUS_CLIENT_FIRST_WAIT;
+ 	}
+ 
+ 	if (radius->msgs) {
+@@ -1778,6 +1805,11 @@ static void radius_retry_primary_timer(void *eloop_ctx, void *timeout_ctx)
+ 			radius_change_server(radius, oserv, conf->auth_server,
+ 					     1);
+ 		}
++		else
++		{
++			conf->fallback_already_done = false;
++			hostapd_drv_radius_fallback_failover(radius->ctx, RADIUS_FALLBACK);
++		}
+ 	}
+ 
+ 	if (radius->acct_sock >= 0 && conf->acct_servers &&
+@@ -1791,18 +1823,19 @@ static void radius_retry_primary_timer(void *eloop_ctx, void *timeout_ctx)
+ 					     0);
+ 		}
+ 	}
+-
+-	if (conf->retry_primary_interval)
+-		eloop_register_timeout(conf->retry_primary_interval, 0,
+-				       radius_retry_primary_timer, radius,
+-				       NULL);
+ }
+ 
++static void radius_handle_fallback(struct radius_client_data *radius)
++{
++	eloop_register_timeout(radius->conf->retry_primary_interval,0,radius_retry_primary_timer,radius,NULL);
++}
+ 
+ static int radius_client_init_auth(struct radius_client_data *radius)
+ {
+ 	radius_close_auth_socket(radius);
++	hostapd_drv_radius_fallback_failover(radius->ctx,RADIUS_INIT);
+ 	return radius_change_server(radius, radius->conf->auth_server, NULL, 1);
++
+ }
+ 
+ 
+@@ -1855,11 +1888,6 @@ radius_client_init(void *ctx, struct hostapd_radius_servers *conf)
+ 		return NULL;
+ 	}
+ 
+-	if (conf->retry_primary_interval)
+-		eloop_register_timeout(conf->retry_primary_interval, 0,
+-				       radius_retry_primary_timer, radius,
+-				       NULL);
+-
+ #ifdef CONFIG_RADIUS_TLS
+ 	if ((conf->auth_server && conf->auth_server->tls) ||
+ 	    (conf->acct_server && conf->acct_server->tls)) {
+diff --git a/source/hostap-2.11/src/radius/radius_client.h b/source/hostap-2.11/src/radius/radius_client.h
+index db40637..03a9800 100644
+--- a/source/hostap-2.11/src/radius/radius_client.h
++++ b/source/hostap-2.11/src/radius/radius_client.h
+@@ -185,6 +185,11 @@ struct hostapd_radius_servers {
+ 	 */
+ 	int retry_primary_interval;
+ 
++	/**
++	 * fallback_already_done - A variable to control the fallback timer so that timer is initiated only once
++	 */
++	bool fallback_already_done;
++
+ 	/**
+ 	 * msg_dumps - Whether RADIUS message details are shown in stdout
+ 	 */

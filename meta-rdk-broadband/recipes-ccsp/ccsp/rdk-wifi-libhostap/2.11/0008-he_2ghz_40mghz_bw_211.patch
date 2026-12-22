@@ -1,0 +1,55 @@
+From cde10897a710958770dbb1ac1643370ffdbef886 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Tue, 11 Jun 2024 00:00:00 +0000
+Subject: [PATCH] he_2ghz_40mghz_bw_211
+
+Original patch file: he_2ghz_40mghz_bw_211.patch
+First added in meta-rdk-broadband 0407748 (2024-06-11) by Bogush, Bogdan (Contractor): RDKB-55448, CMXB7-6169: BCM hostap patches
+
+Original header:
+Date: Apr 16, 2024 1:00 PM
+From:
+Subject: Add HE 2.4GHz 40MHz bandwidth allowed parameter
+Source: Comcast
+License: BSD
+Upstream-Status: Pending
+Signed-off-by: Bogdan Bogush <bogdan.bogush@comcast.com>
+
+diff --git a/source/hostap-2.11/src/ap/ap_config.c b/source/hostap-2.11/src/ap/ap_config.c
+index 565b587..8a719cd 100644
+--- a/source/hostap-2.11/src/ap/ap_config.c
++++ b/source/hostap-2.11/src/ap/ap_config.c
+@@ -290,6 +290,7 @@ struct hostapd_config * hostapd_config_defaults(void)
+ 	conf->reg_def_cli_eirp_psd = -1;
+ 	conf->reg_sub_cli_eirp_psd = -1;
+ 	conf->reg_def_cli_eirp = -1;
++	conf->he_2ghz_40mhz_width_allowed = 1;
+ #endif /* CONFIG_IEEE80211AX */
+ 
+ 	/* The third octet of the country string uses an ASCII space character
+diff --git a/source/hostap-2.11/src/ap/ap_config.h b/source/hostap-2.11/src/ap/ap_config.h
+index c71b7a2..93b9b8a 100644
+--- a/source/hostap-2.11/src/ap/ap_config.h
++++ b/source/hostap-2.11/src/ap/ap_config.h
+@@ -1204,6 +1204,7 @@ struct hostapd_config {
+ 	 * of the AP’s BSS.
+ 	 */
+ 	int reg_def_cli_eirp;
++	u8 he_2ghz_40mhz_width_allowed;
+ 
+ 	bool require_he;
+ #endif /* CONFIG_IEEE80211AX */
+diff --git a/source/hostap-2.11/src/ap/ieee802_11_he.c b/source/hostap-2.11/src/ap/ieee802_11_he.c
+index 197dabe..ecb59e2 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11_he.c
++++ b/source/hostap-2.11/src/ap/ieee802_11_he.c
+@@ -121,6 +121,9 @@ u8 * hostapd_eid_he_capab(struct hostapd_data *hapd, u8 *eid,
+ 		break;
+ 	}
+ 
++	if (!hapd->iface->conf->he_2ghz_40mhz_width_allowed)
++		he_oper_chwidth &= ~HE_PHYCAP_CHANNEL_WIDTH_SET_40MHZ_IN_2G;
++
+ 	ie_size += mcs_nss_size + ppet_size;
+ 
+ 	*pos++ = WLAN_EID_EXTENSION;

@@ -1,0 +1,56 @@
+From 3879e11abc1d3f89e3c786b08e742db110136247 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Tue, 11 Jun 2024 00:00:00 +0000
+Subject: [PATCH] cohosted_bss_param_211
+
+Original patch file: cohosted_bss_param_211.patch
+First added in meta-rdk-broadband 0407748 (2024-06-11) by Bogush, Bogdan (Contractor): RDKB-55448, CMXB7-6169: BCM hostap patches
+
+Original header:
+Date: Apr 16, 2024 1:00 PM
+From:
+Subject: Add HE max cohosted BSSID parameter
+Source: Comcast
+License: BSD
+Upstream-Status: Pending
+Signed-off-by: Bogdan Bogush <bogdan.bogush@comcast.com>
+
+diff --git a/source/hostap-2.11/src/ap/ap_config.h b/source/hostap-2.11/src/ap/ap_config.h
+index 9215b55..189531f 100644
+--- a/source/hostap-2.11/src/ap/ap_config.h
++++ b/source/hostap-2.11/src/ap/ap_config.h
+@@ -1023,6 +1023,8 @@ struct he_operation {
+ 	u16 he_rts_threshold;
+ 	u8 he_er_su_disable;
+ 	u16 he_basic_mcs_nss_set;
++	u8 he_cohosted_bss;
++	u8 he_max_cohosted_bssid;
+ };
+ 
+ /**
+diff --git a/source/hostap-2.11/src/ap/ieee802_11_he.c b/source/hostap-2.11/src/ap/ieee802_11_he.c
+index a2deda6..197dabe 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11_he.c
++++ b/source/hostap-2.11/src/ap/ieee802_11_he.c
+@@ -179,6 +179,9 @@ u8 * hostapd_eid_he_operation(struct hostapd_data *hapd, u8 *eid)
+ 	if (!hapd->iface->current_mode)
+ 		return eid;
+ 
++	if (hapd->iface->conf->he_op.he_cohosted_bss)
++		oper_size += 1;
++
+ 	if (is_6ghz_op_class(hapd->iconf->op_class))
+ 		oper_size += 5;
+ 
+@@ -219,6 +222,11 @@ u8 * hostapd_eid_he_operation(struct hostapd_data *hapd, u8 *eid)
+ 
+ 	pos += 6; /* skip the fixed part */
+ 
++	if (hapd->iface->conf->he_op.he_cohosted_bss) {
++		params |= HE_OPERATION_COHOSTED_BSS;
++		*pos++ = hapd->iface->conf->he_op.he_max_cohosted_bssid;
++	}
++
+ 	if (is_6ghz_op_class(hapd->iconf->op_class)) {
+ 		enum oper_chan_width oper_chwidth =
+ 			hostapd_get_oper_chwidth(hapd->iconf);
