@@ -1,0 +1,34 @@
+From 45836484dc43b108ec49df349453b890ffff6474 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Tue, 11 Feb 2025 00:00:00 +0000
+Subject: [PATCH] add_group_mgmt_cipher_2_11
+
+Original patch file: add_group_mgmt_cipher_2_11.patch
+First added in meta-rdk-broadband 5204d41 (2025-02-11) by Bogdan Bogush: XER10-939: Add BIP-CMAC-128 group mgmt cipther suite to RSN IE
+
+Original header:
+Date: Nov 11, 2024 1:00 PM
+From:
+Subject: BIP-CMAC-128 is mandatory in RSN IE according to WiFi7 WPA3-WFA Test plan
+Source: Comcast
+License: BSD
+Upstream-Status: Pending
+Signed-off-by: Bogdan Bogush <bogdan.bogush@comcast.com>
+
+diff --git a/source/hostap-2.11/src/ap/wpa_auth_ie.c b/source/hostap-2.11/src/ap/wpa_auth_ie.c
+index e7037b9..e9ed19a 100644
+--- a/source/hostap-2.11/src/ap/wpa_auth_ie.c
++++ b/source/hostap-2.11/src/ap/wpa_auth_ie.c
+@@ -352,8 +352,12 @@ int wpa_write_rsn_ie(struct wpa_auth_config *conf, u8 *buf, size_t len,
+ 		pos += PMKID_LEN;
+ 	}
+ 
++#if defined(RDK_ONEWIFI) && defined(CONFIG_IEEE80211BE)
++	if (conf->ieee80211w != NO_MGMT_FRAME_PROTECTION) {
++#else
+ 	if (conf->ieee80211w != NO_MGMT_FRAME_PROTECTION &&
+ 	    conf->group_mgmt_cipher != WPA_CIPHER_AES_128_CMAC) {
++#endif /* RDK_ONEWIFI && CONFIG_IEEE80211BE */
+ 		if (2 + 4 > buf + len - pos)
+ 			return -1;
+ 		if (pmkid == NULL) {

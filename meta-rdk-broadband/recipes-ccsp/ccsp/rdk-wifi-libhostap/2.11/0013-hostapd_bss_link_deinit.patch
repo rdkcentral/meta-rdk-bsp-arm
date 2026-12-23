@@ -1,0 +1,26 @@
+From 694f593a8f2dddc523d079d4205f4859b1a97380 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Tue, 3 Sep 2024 00:00:00 +0000
+Subject: [PATCH] hostapd_bss_link_deinit
+
+Original patch file: hostapd_bss_link_deinit.patch
+First added in meta-rdk-broadband 6ceeceb (2024-09-03) by Vitalii Vydria: RDKB-56787 : Upgrade hostapd to official 2.11 release
+
+Original header:
+From: NarendraVarma_Dandu@comcast.com
+Date: Jan 10, 2025 1:00 AM
+Source: Comcast
+
+diff --git a/source/hostap-2.11/src/ap/hostapd.c b/source/hostap-2.11/src/ap/hostapd.c
+index 48cc535..d6afaeb 100644
+--- a/source/hostap-2.11/src/ap/hostapd.c
++++ b/source/hostap-2.11/src/ap/hostapd.c
+@@ -617,7 +617,7 @@ void hostapd_free_hapd_data(struct hostapd_data *hapd)
+  * If the BSS being removed is the first link, the next link becomes the first
+  * link.
+  */
+-static void hostapd_bss_link_deinit(struct hostapd_data *hapd)
++void hostapd_bss_link_deinit(struct hostapd_data *hapd)
+ {
+ #ifdef CONFIG_IEEE80211BE
+ 	if (!hapd->conf || !hapd->conf->mld_ap)

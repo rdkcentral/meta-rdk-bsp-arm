@@ -1,0 +1,23 @@
+From 325caa67e20d4c1d7cac232283400a84ee61dc04 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Fri, 24 Oct 2025 00:00:00 +0000
+Subject: [PATCH] UAPSD_fixed_cap_2_11
+
+Original patch file: UAPSD_fixed_cap_2_11.patch
+First added in meta-rdk-broadband 54d1f12 (2025-10-24) by Ramakanth Taraka: RDKB-62219: APSD to bcn capabilites
+
+diff --git a/source/hostap-2.11/src/ap/ieee802_11.c b/source/hostap-2.11/src/ap/ieee802_11.c
+index 349ed8b..2bd4a7b 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11.c
++++ b/source/hostap-2.11/src/ap/ieee802_11.c
+@@ -353,6 +353,10 @@ u16 hostapd_own_capab_info(struct hostapd_data *hapd)
+ 		}
+ 	}
+ 
++    if (hapd->conf->wmm_enabled && hapd->conf->wmm_uapsd) {
++        capab |= WLAN_CAPABILITY_APSD;
++    }
++
+ 	return capab;
+ }
+ 

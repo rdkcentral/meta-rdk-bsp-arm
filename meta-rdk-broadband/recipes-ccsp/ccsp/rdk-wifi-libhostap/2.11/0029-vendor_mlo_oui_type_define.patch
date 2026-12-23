@@ -1,0 +1,25 @@
+From 93fca21581c3ffcf1b86f7223baf0b0869facbb0 Mon Sep 17 00:00:00 2001
+From: Mathew McBride <matt@traverse.com.au>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] vendor_mlo_oui_type_define
+
+Define VENDOR_MLO_OUI_TYPE (00-90-4c:0x9d) in ieee802_11_defs.h.
+OneWifi (source/apps/levl/wifi_levl.c) uses this constant outside any
+CONFIG_DRIVER_BRCM guard when it scans probe requests for the Broadcom vendor IE.
+It used to come from VENDOR_MLO_OUI_TYPE_2_11.patch, whose remaining hunks are
+behind CONFIG_DRIVER_BRCM apart from a behaviour-neutral local-variable refactor.
+
+Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+diff --git a/source/hostap-2.11/src/common/ieee802_11_defs.h b/source/hostap-2.11/src/common/ieee802_11_defs.h
+index 817a132..f97e153 100644
+--- a/source/hostap-2.11/src/common/ieee802_11_defs.h
++++ b/source/hostap-2.11/src/common/ieee802_11_defs.h
+@@ -1894,6 +1894,7 @@ enum plink_action_field {
+ #define VENDOR_VHT_SUBTYPE2	0x00
+ 
+ #define VENDOR_HT_CAPAB_OUI_TYPE 0x33 /* 00-90-4c:0x33 */
++#define VENDOR_MLO_OUI_TYPE      0x9d /* 00-90-4c:0x9d (Broadcom MLO vendor IE; OneWifi references this constant) */
+ 
+ 
+ /* IEEE 802.11v - WNM Action field values */

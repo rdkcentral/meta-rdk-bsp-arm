@@ -1,0 +1,26 @@
+From f9516c5229a11134b4135f1df89bd20aea886064 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Wed, 2 Jul 2025 00:00:00 +0000
+Subject: [PATCH] XB10-1843_CAC
+
+Original patch file: XB10-1843_CAC.patch
+First added in meta-rdk-broadband 7c3b6a3 (2025-07-02) by Mezhiselvam, Poornakumar: RDKB-59853 : phyrate XB10 crash change(stable2)
+
+diff --git a/source/hostap-2.11/src/ap/ieee802_11.c b/source/hostap-2.11/src/ap/ieee802_11.c
+index c6354d4..349ed8b 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11.c
++++ b/source/hostap-2.11/src/ap/ieee802_11.c
+@@ -5038,7 +5038,12 @@ u16 send_assoc_resp(struct hostapd_data *hapd, struct sta_info *sta,
+ #endif /* CONFIG_IEEE80211AX */
+ 
+ 	p = hostapd_eid_ext_capab(hapd, p, false);
+-	p = hostapd_eid_bss_max_idle_period(hapd, p, sta->max_idle_period);
++	if (sta) {
++		p = hostapd_eid_bss_max_idle_period(hapd, p, sta->max_idle_period);
++	}else {
++		p = hostapd_eid_bss_max_idle_period(hapd, p, 0);
++		wpa_printf(MSG_DEBUG, "sta is NULL, set sta->max_idle_period to 0 ");
++	}
+ 	if (sta && sta->qos_map_enabled)
+ 		p = hostapd_eid_qos_map_set(hapd, p);
+ 

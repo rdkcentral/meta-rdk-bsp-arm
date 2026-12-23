@@ -1,0 +1,44 @@
+From b44fdd0a544028165b312809258e1958611abebf Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Tue, 11 Jun 2024 00:00:00 +0000
+Subject: [PATCH] ht_rifs_211
+
+Original patch file: ht_rifs_211.patch
+First added in meta-rdk-broadband 0407748 (2024-06-11) by Bogush, Bogdan (Contractor): RDKB-55448, CMXB7-6169: BCM hostap patches
+
+Original header:
+Date: Apr 16, 2024 1:00 PM
+From:
+Subject: Add RIFS mode parameter
+Source: Comcast
+License: BSD
+Upstream-Status: Pending
+Signed-off-by: Bogdan Bogush <bogdan.bogush@comcast.com>
+
+diff --git a/source/hostap-2.11/src/ap/ap_config.h b/source/hostap-2.11/src/ap/ap_config.h
+index 189531f..42113f9 100644
+--- a/source/hostap-2.11/src/ap/ap_config.h
++++ b/source/hostap-2.11/src/ap/ap_config.h
+@@ -1140,6 +1140,7 @@ struct hostapd_config {
+ 	u8 vht_oper_centr_freq_seg0_idx;
+ 	u8 vht_oper_centr_freq_seg1_idx;
+ 	u8 ht40_plus_minus_allowed;
++        u8 ht_rifs;
+ 
+ 	/* Use driver-generated interface addresses when adding multiple BSSs */
+ 	u8 use_driver_iface_addr;
+diff --git a/source/hostap-2.11/src/ap/ieee802_11_ht.c b/source/hostap-2.11/src/ap/ieee802_11_ht.c
+index 06ea0ed..ee3b9c3 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11_ht.c
++++ b/source/hostap-2.11/src/ap/ieee802_11_ht.c
+@@ -105,6 +105,10 @@ u8 * hostapd_eid_ht_operation(struct hostapd_data *hapd, u8 *eid)
+ 
+ 	oper->primary_chan = hapd->iconf->channel;
+ 	oper->operation_mode = host_to_le16(hapd->iface->ht_op_mode);
++
++	if (hapd->iconf->ht_rifs == 1)
++		oper->ht_param |= HT_INFO_HT_PARAM_RIFS_MODE;
++
+ 	if (hapd->iconf->secondary_channel == 1)
+ 		oper->ht_param |= HT_INFO_HT_PARAM_SECONDARY_CHNL_ABOVE |
+ 			HT_INFO_HT_PARAM_STA_CHNL_WIDTH;

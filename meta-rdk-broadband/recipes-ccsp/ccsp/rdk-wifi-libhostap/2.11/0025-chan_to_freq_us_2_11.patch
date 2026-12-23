@@ -1,0 +1,20 @@
+From a362789827295621128e5181c6a0b81d2393bcb7 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Thu, 19 Feb 2026 00:00:00 +0000
+Subject: [PATCH] chan_to_freq_us_2_11
+
+Original patch file: chan_to_freq_us_2_11.patch
+First added in meta-rdk-broadband 6c8f24a (2026-02-19) by Ramakanth Taraka: RDKB-63499,SHARMAN-3935 : Unable to configure for 104-40MHz 112-40MHz 136-40MHz
+
+diff --git a/source/hostap-2.11/src/common/ieee802_11_common.c b/source/hostap-2.11/src/common/ieee802_11_common.c
+index c40d78a..c3fb571 100644
+--- a/source/hostap-2.11/src/common/ieee802_11_common.c
++++ b/source/hostap-2.11/src/common/ieee802_11_common.c
+@@ -1714,6 +1714,7 @@ static int ieee80211_chan_to_freq_us(u8 op_class, u8 chan)
+ 		return 5000 + 5 * chan;
+ 	case 4: /* channels 100-144 */
+ 	case 24: /* channels 100-140; 40 MHz */
++	case 29: /* channels 100-140; 40 MHz */
+ 		if (chan < 100 || chan > 144)
+ 			return -1;
+ 		return 5000 + 5 * chan;

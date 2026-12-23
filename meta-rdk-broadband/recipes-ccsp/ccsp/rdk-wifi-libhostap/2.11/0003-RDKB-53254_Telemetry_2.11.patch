@@ -1,0 +1,90 @@
+From a41d0588f8db92eb46bb81c643fbd919dceedfa4 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Wed, 10 Jan 2024 00:00:00 +0000
+Subject: [PATCH] RDKB-53254_Telemetry_2.11
+
+Original patch file: RDKB-53254_Telemetry_2.11.patch
+First added in meta-rdk-broadband 7a796a1 (2024-01-10) by Pavithra Sundaravadivel: RDKB-53255 T2 Markers for Radius and EAP failure
+
+Original header:
+Date: 10-Jan-2024
+From: Pavithra_Sundaravadivel@Comcast.com
+Source: COMCAST
+
+diff --git a/source/hostap-2.11/src/ap/ap_drv_ops.c b/source/hostap-2.11/src/ap/ap_drv_ops.c
+index 4b91477..006c0fb 100644
+--- a/source/hostap-2.11/src/ap/ap_drv_ops.c
++++ b/source/hostap-2.11/src/ap/ap_drv_ops.c
+@@ -884,6 +884,14 @@ int hostapd_drv_sta_deauth(struct hostapd_data *hapd,
+ 					reason, link_id);
+ }
+ 
++int hostapd_drv_radius_eap_failure(struct hostapd_data *hapd,
++                           int failure_reason)
++{
++       if (!hapd->driver || !hapd->driver->radius_eap_failure || !hapd->drv_priv)
++               return 0;
++       return hapd->driver->radius_eap_failure(hapd->drv_priv, failure_reason);
++}
++
+ int hostapd_drv_sta_notify_deauth(struct hostapd_data *hapd,
+ 			   const u8 *addr, int reason)
+ {
+diff --git a/source/hostap-2.11/src/ap/ap_drv_ops.h b/source/hostap-2.11/src/ap/ap_drv_ops.h
+index 2c43f85..cf64129 100644
+--- a/source/hostap-2.11/src/ap/ap_drv_ops.h
++++ b/source/hostap-2.11/src/ap/ap_drv_ops.h
+@@ -107,6 +107,7 @@ int hostapd_drv_send_mlme(struct hostapd_data *hapd,
+ 			  int no_encrypt);
+ int hostapd_drv_sta_deauth(struct hostapd_data *hapd,
+ 			   const u8 *addr, int reason);
++int hostapd_drv_radius_eap_failure(struct hostapd_data *hapd, int failure_reason);
+ int hostapd_drv_sta_notify_deauth(struct hostapd_data *hapd,
+ 			   const u8 *addr, int reason);
+ int hostapd_drv_sta_disassoc(struct hostapd_data *hapd,
+diff --git a/source/hostap-2.11/src/ap/ieee802_1x.c b/source/hostap-2.11/src/ap/ieee802_1x.c
+index 1cd1cbe..8fb3c8f 100644
+--- a/source/hostap-2.11/src/ap/ieee802_1x.c
++++ b/source/hostap-2.11/src/ap/ieee802_1x.c
+@@ -1652,6 +1652,7 @@ static void ieee802_1x_decapsulate_radius(struct hostapd_data *hapd,
+ 		break;
+ 	case EAP_CODE_FAILURE:
+ 		os_strlcpy(buf, "EAP Failure", sizeof(buf));
++		hostapd_drv_radius_eap_failure(hapd, DRV_EAP_FAILURE);
+ 		break;
+ 	default:
+ 		os_strlcpy(buf, "unknown EAP code", sizeof(buf));
+@@ -2269,6 +2270,7 @@ ieee802_1x_receive_auth(struct radius_msg *msg, struct radius_msg *req,
+ 			}
+ 		}
+ #endif /* FEATURE_SUPPORT_RADIUSGREYLIST */
++		hostapd_drv_radius_eap_failure(hapd, DRV_RADIUS_ACCESS_REJECT);
+ 		break;
+ 	case RADIUS_CODE_ACCESS_CHALLENGE:
+ 		sm->eap_if->aaaEapReq = true;
+diff --git a/source/hostap-2.11/src/ap/ieee802_1x.h b/source/hostap-2.11/src/ap/ieee802_1x.h
+index 1469351..86cf307 100644
+--- a/source/hostap-2.11/src/ap/ieee802_1x.h
++++ b/source/hostap-2.11/src/ap/ieee802_1x.h
+@@ -9,6 +9,9 @@
+ #ifndef IEEE802_1X_H
+ #define IEEE802_1X_H
+ 
++#define DRV_RADIUS_ACCESS_REJECT 1
++#define DRV_EAP_FAILURE 2
++
+ struct hostapd_data;
+ struct sta_info;
+ struct eapol_state_machine;
+diff --git a/source/hostap-2.11/src/drivers/driver.h b/source/hostap-2.11/src/drivers/driver.h
+index 155b77a..db0cb15 100644
+--- a/source/hostap-2.11/src/drivers/driver.h
++++ b/source/hostap-2.11/src/drivers/driver.h
+@@ -5232,6 +5232,7 @@ struct wpa_driver_ops {
+ 			      const u8 *match, size_t match_len,
+ 			      bool multicast);
+ #endif /* CONFIG_TESTING_OPTIONS */
++	int (*radius_eap_failure)(void *priv, int failure_reason);
+ };
+ 
+ /**

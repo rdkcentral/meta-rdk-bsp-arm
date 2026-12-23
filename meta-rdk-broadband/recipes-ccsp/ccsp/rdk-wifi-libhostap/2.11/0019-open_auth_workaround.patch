@@ -1,0 +1,35 @@
+From 1b3ba5413345e765487903f2765d4c5b8a45d911 Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Tue, 1 Apr 2025 00:00:00 +0000
+Subject: [PATCH] open_auth_workaround
+
+Original patch file: open_auth_workaround.patch
+First added in meta-rdk-broadband d35c9b7 (2025-04-01) by Bogdan Bogush: RDKB-59279: align tx power envelope IE with BCM driver
+
+Original header:
+Date: Apr 3, 2025 1:00 PM
+From:
+Subject: Workaround for MacBook Pro M2 to accept Open auth in SAE mode
+Source: Comcast
+License: BSD
+Upstream-Status: Pending
+Signed-off-by: Bogdan Bogush <bogdan_bogush@comcast.com>
+
+diff --git a/source/hostap-2.11/src/ap/ieee802_11.c b/source/hostap-2.11/src/ap/ieee802_11.c
+index d962405..c6354d4 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11.c
++++ b/source/hostap-2.11/src/ap/ieee802_11.c
+@@ -2988,8 +2988,13 @@ static void handle_auth(struct hostapd_data *hapd,
+ 		goto fail;
+ 	}
+ 
++/* MacBook Pro M2 sends Open auth to AP in SAE mode */
++#ifdef RDK_ONEWIFI
++	if (!(auth_alg == WLAN_AUTH_OPEN ||
++#else
+ 	if (!(((hapd->conf->auth_algs & WPA_AUTH_ALG_OPEN) &&
+ 	       auth_alg == WLAN_AUTH_OPEN) ||
++#endif /* RDK_ONEWIFI */
+ #ifdef CONFIG_IEEE80211R_AP
+ 	      (hapd->conf->wpa && wpa_key_mgmt_ft(hapd->conf->wpa_key_mgmt) &&
+ 	       auth_alg == WLAN_AUTH_FT) ||

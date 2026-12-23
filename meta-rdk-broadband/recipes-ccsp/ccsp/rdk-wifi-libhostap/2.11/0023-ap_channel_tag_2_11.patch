@@ -1,0 +1,94 @@
+From a6e899b6260de8b0f55c1b6383bb781028c85cdb Mon Sep 17 00:00:00 2001
+From: libhostap-vendor <vendor@example.invalid>
+Date: Fri, 23 Jan 2026 00:00:00 +0000
+Subject: [PATCH] ap_channel_tag_2_11
+
+Original patch file: ap_channel_tag_2_11.patch
+First added in meta-rdk-broadband 6476d4f (2026-01-23) by Ramakanth Taraka: RDKB-59837,XB10-2319 : AP Channel Report tag is missing
+
+diff --git a/source/hostap-2.11/src/ap/ap_drv_ops.c b/source/hostap-2.11/src/ap/ap_drv_ops.c
+index c1dd062..890f883 100644
+--- a/source/hostap-2.11/src/ap/ap_drv_ops.c
++++ b/source/hostap-2.11/src/ap/ap_drv_ops.c
+@@ -1396,3 +1396,11 @@ int hostapd_drv_set_secure_ranging_ctx(struct hostapd_data *hapd,
+ 	return hapd->driver->set_secure_ranging_ctx(hapd->drv_priv, &params);
+ }
+ #endif /* CONFIG_PASN */
++
++u8 * hostapd_drv_eid_ap_channel_report(struct hostapd_data *hapd, u8 *eid)
++{
++    if (!hapd->driver || !hapd->driver->get_ap_channel_report_ie || !hapd->drv_priv)
++        return eid;
++    
++    return hapd->driver->get_ap_channel_report_ie(hapd->drv_priv, eid);
++}
+diff --git a/source/hostap-2.11/src/ap/ap_drv_ops.h b/source/hostap-2.11/src/ap/ap_drv_ops.h
+index 3b228e7..f6a62ee 100644
+--- a/source/hostap-2.11/src/ap/ap_drv_ops.h
++++ b/source/hostap-2.11/src/ap/ap_drv_ops.h
+@@ -173,6 +173,7 @@ int hostapd_drv_set_secure_ranging_ctx(struct hostapd_data *hapd,
+ 				       u32 cipher, u8 key_len, const u8 *key,
+ 				       u8 ltf_keyseed_len,
+ 				       const u8 *ltf_keyseed, u32 action);
++u8 * hostapd_drv_eid_ap_channel_report(struct hostapd_data *hapd, u8 *eid);
+ 
+ 
+ #include "drivers/driver.h"
+diff --git a/source/hostap-2.11/src/ap/beacon.c b/source/hostap-2.11/src/ap/beacon.c
+index 7cd3fdd..01737b9 100644
+--- a/source/hostap-2.11/src/ap/beacon.c
++++ b/source/hostap-2.11/src/ap/beacon.c
+@@ -799,6 +799,8 @@ static u8 * hostapd_probe_resp_fill_elems(struct hostapd_data *hapd,
+ 	/* Extended supported rates */
+ 	pos = hostapd_eid_ext_supp_rates(hapd, pos);
+ 
++    pos = hostapd_eid_ap_channel_report(hapd, pos);
++
+ 	pos = hostapd_get_rsne(hapd, pos, epos - pos);
+ 	pos = hostapd_eid_bss_load(hapd, pos, epos - pos);
+ #ifdef RDK_ONEWIFI
+@@ -2306,6 +2308,8 @@ int ieee802_11_build_ap_params(struct hostapd_data *hapd,
+ 	/* Extended supported rates */
+ 	tailpos = hostapd_eid_ext_supp_rates(hapd, tailpos);
+ 
++    tailpos = hostapd_eid_ap_channel_report(hapd, tailpos);
++
+ 	tailpos = hostapd_get_rsne(hapd, tailpos, tailend - tailpos);
+ 	tailpos = hostapd_eid_bss_load(hapd, tailpos, tailend - tailpos);
+ 	tailpos = hostapd_eid_rm_enabled_capab(hapd, tailpos,
+diff --git a/source/hostap-2.11/src/ap/ieee802_11.h b/source/hostap-2.11/src/ap/ieee802_11.h
+index 62c4417..8f43e87 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11.h
++++ b/source/hostap-2.11/src/ap/ieee802_11.h
+@@ -267,5 +267,6 @@ u16 send_assoc_resp(struct hostapd_data *hapd, struct sta_info *sta,
+ 			const u8 *addr, u16 status_code, int reassoc,
+ 			const u8 *ies, size_t ies_len, int rssi,
+ 			int omit_rsnxe, bool allow_mld_addr_trans);
++u8 * hostapd_eid_ap_channel_report(struct hostapd_data *hapd, u8 *eid);
+ 
+ #endif /* IEEE802_11_H */
+diff --git a/source/hostap-2.11/src/ap/ieee802_11_shared.c b/source/hostap-2.11/src/ap/ieee802_11_shared.c
+index 3dd3a6a..bab8156 100644
+--- a/source/hostap-2.11/src/ap/ieee802_11_shared.c
++++ b/source/hostap-2.11/src/ap/ieee802_11_shared.c
+@@ -1226,3 +1226,8 @@ bool hostapd_get_ht_vht_twt_responder(struct hostapd_data *hapd)
+ 		(hapd->iface->drv_flags2 &
+ 		 WPA_DRIVER_FLAGS2_HT_VHT_TWT_RESPONDER);
+ }
++
++u8 * hostapd_eid_ap_channel_report(struct hostapd_data *hapd, u8 *eid)
++{ 
++    return hostapd_drv_eid_ap_channel_report(hapd, eid);
++}
+diff --git a/source/hostap-2.11/src/drivers/driver.h b/source/hostap-2.11/src/drivers/driver.h
+index 7b81a68..314b950 100644
+--- a/source/hostap-2.11/src/drivers/driver.h
++++ b/source/hostap-2.11/src/drivers/driver.h
+@@ -5295,6 +5295,7 @@ struct wpa_driver_ops {
+ 			unsigned int frame_stype, u8 elem_count,
+ 			u8 **elem_offset);
+ 	u8* (*get_mbssid_config)(void *priv, u8 *eid);
++    u8* (*get_ap_channel_report_ie)(void *priv, u8 *eid);
+ };
+ 
+ /**
