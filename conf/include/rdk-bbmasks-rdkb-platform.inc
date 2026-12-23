@@ -140,4 +140,7 @@ BBMASK .= "${@bb.utils.contains('DISTRO_FEATURES', 'kernel-6-18', '|meta-rdk-bro
 # 2026-10-02 meta-cmf changes webconfig-framework SRC_URI to obsolete repository
 BBMASK:append = "|meta-cmf/recipes-common/webconfig-framework"
 
+# 2026-12-23 do not use meta-cmf-broadband's usp-pa erouter0 workaround (issue #243)
+BBMASK:append = "|meta-cmf-broadband/recipes-rdkb/usp-pa/usp-pa.bbappend"
+
 BBMASK:append:kirkstone = "|meta-rdk-opensync/recipes/python3-jinja2/python3-jinja2_2.11.1.bb"
